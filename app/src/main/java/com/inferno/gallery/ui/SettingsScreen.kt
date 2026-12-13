@@ -196,7 +196,8 @@ fun SettingsScreen(
     onBackClick: () -> Unit = {},
     activeSection: String? = null,
     onActiveSectionChange: (String?) -> Unit = {},
-    onNavigateToVault: () -> Unit = {}
+    onNavigateToVault: () -> Unit = {},
+    allFilesGranted: Boolean = false
 ) {
     val themeMode by viewModel.themeMode.collectAsState()
     val useMaterialYou by viewModel.useMaterialYou.collectAsState()
@@ -2190,13 +2191,15 @@ fun SettingsScreen(
                                         )
                                     },
                                     {
-                                        SwitchSettingItem(
-                                            title = stringResource(R.string.setting_show_hidden),
-                                            subtitle = stringResource(R.string.setting_show_hidden_sub),
-                                            icon = ImageVector.vectorResource(R.drawable.ic_ms_visibility),
-                                            checked = showHiddenAlbums,
-                                            onCheckedChange = { viewModel.setShowHiddenAlbums(it) }
-                                        )
+                                        if (allFilesGranted) {
+                                            SwitchSettingItem(
+                                                title = stringResource(R.string.setting_show_hidden),
+                                                subtitle = stringResource(R.string.setting_show_hidden_sub),
+                                                icon = ImageVector.vectorResource(R.drawable.ic_ms_visibility),
+                                                checked = showHiddenAlbums,
+                                                onCheckedChange = { viewModel.setShowHiddenAlbums(it) }
+                                            )
+                                        }
                                     },
                                     {
                                         SwitchSettingItem(
