@@ -118,6 +118,12 @@ interface MediaDao {
     @Query("UPDATE core_media SET bucketName = :newBucket WHERE bucketName = :oldBucket")
     suspend fun updateBucketName(oldBucket: String, newBucket: String)
 
+    @Query("UPDATE core_media SET bucketName = '.hidden:' || bucketName WHERE uriString LIKE 'file://%' AND bucketName NOT LIKE '.hidden:%'")
+    suspend fun hideFilesystemMediaRows()
+
+    @Query("UPDATE core_media SET bucketName = SUBSTR(bucketName, 9) WHERE uriString LIKE 'file://%' AND bucketName LIKE '.hidden:%'")
+    suspend fun showFilesystemMediaRows()
+
     /** Row count only — avoids materialising the whole table just to test emptiness. */
     @Query("SELECT COUNT(*) FROM core_media WHERE uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)")
     suspend fun getAllMediaCount(): Int
@@ -130,6 +136,12 @@ interface MediaDao {
 
     @Query("SELECT * FROM core_media WHERE filePath = :filePath LIMIT 1")
     suspend fun getMediaByPath(filePath: String): CoreMediaEntity?
+
+    @Query("SELECT filePath FROM core_media WHERE filePath != ''")
+    suspend fun getAllMediaPaths(): List<String>
+
+    @Query("SELECT * FROM core_media WHERE id < 0 AND uriString LIKE 'file://%'")
+    suspend fun getFilesystemMediaRows(): List<CoreMediaEntity>
 
     @Query("SELECT id FROM core_media WHERE uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)")
     suspend fun getAllMediaIds(): List<Long>

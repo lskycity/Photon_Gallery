@@ -51,6 +51,93 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
     private val deltaMutex = Mutex()
     @Volatile private var lastFullGenBefore = 0L
 
+    private suspend fun removeFilesystemDuplicates(mediaPaths: Collection<String>) {
+        if (mediaPaths.isEmpty()) return
+        val paths = mediaPaths.toHashSet()
+        val ids = database.mediaDao().getFilesystemMediaRows()
+            .filter { it.filePath in paths }
+            .map { it.id }
+        if (ids.isNotEmpty()) database.mediaDao().deleteByIdsChunked(ids)
+    }
+
+    /** Scan MediaStore-invisible media in the primary shared-storage volume. */
+    suspend fun setHiddenMediaEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        if (!enabled) {
+            database.mediaDao().hideFilesystemMediaRows()
+            return@withContext
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+            !Environment.isExternalStorageManager()) return@withContext
+
+        database.mediaDao().showFilesystemMediaRows()
+        val hiddenScanPrefs = appContext.getSharedPreferences("photon_sync", Context.MODE_PRIVATE)
+        val lastScan = hiddenScanPrefs.getLong("last_hidden_filesystem_scan_ms", 0L)
+        if (lastScan > 0L && System.currentTimeMillis() - lastScan < 24L * 60L * 60L * 1000L) return@withContext
+        val root = Environment.getExternalStorageDirectory()
+        val preferred = listOf("DCIM", "Pictures", "Movies", "Download").map { File(root, it) }
+        val candidates = ArrayList<File>()
+        val existingPaths = database.mediaDao().getAllMediaPaths().toHashSet()
+        val existingHiddenRows = database.mediaDao().getFilesystemMediaRows().associateBy { it.filePath }
+        val discoveredPaths = HashSet<String>()
+        fun visit(dir: File) {
+            val parentIsAndroid = dir.parentFile?.name.equals("Android", true)
+            if (!dir.isDirectory || (parentIsAndroid && dir.name.lowercase() in setOf("data", "obb")) ||
+                dir.name.equals(".PhotonPrivateSpace", true) ||
+                dir.name.lowercase() in setOf("cache", "caches", "thumbnails", ".thumbnails")) return
+            val children = try { dir.listFiles() } catch (_: SecurityException) { null } ?: return
+            for (child in children) {
+                if (child.isDirectory) visit(child)
+                else if (child.isFile && child.canRead() && child.extension.lowercase() in SUPPORTED_MEDIA_EXTENSIONS &&
+                    NoMediaUtils.isPathHiddenByNoMedia(child.absolutePath)) {
+                    candidates.add(child)
+                }
+            }
+        }
+        preferred.filter { it.exists() }.forEach { visit(it) }
+        val rows = ArrayList<CoreMediaEntity>(300)
+        suspend fun indexCandidates() {
+          val files = candidates.distinctBy { it.absolutePath }
+          candidates.clear()
+          for (file in files) {
+            val path = file.absolutePath
+            discoveredPaths.add(path)
+            val pathAlreadyIndexed = path in existingPaths
+            val hiddenRow = existingHiddenRows[path]
+            if (pathAlreadyIndexed && (hiddenRow == null ||
+                    (hiddenRow.dateModified == file.lastModified() / 1000L && hiddenRow.size == file.length() && hiddenRow.name == file.name))) continue
+            existingPaths.add(path)
+            val ext = file.extension.lowercase()
+            val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: continue
+            val video = mime.startsWith("video/")
+            val idBytes = java.security.MessageDigest.getInstance("SHA-256").digest(path.toByteArray())
+            var stable = 0L
+            for (i in 0..7) stable = (stable shl 8) or (idBytes[i].toLong() and 0xff)
+            val id = (stable and Long.MAX_VALUE) * -1L - 1L
+            val parentName = file.parentFile?.name?.ifBlank { "Unknown" } ?: "Unknown"
+            rows.add(CoreMediaEntity(id, android.net.Uri.fromFile(file).toString(), path, parentName,
+                file.lastModified() / 1000L, file.lastModified() / 1000L, file.length(), file.name,
+                mime, video, null))
+            if (rows.size >= 300) {
+                database.mediaDao().insertAllChunked(rows.toList())
+                rows.clear()
+            }
+          }
+          if (rows.isNotEmpty()) {
+              database.mediaDao().insertAllChunked(rows.toList())
+              rows.clear()
+          }
+        }
+        indexCandidates()
+        visit(root)
+        indexCandidates()
+        val staleIds = existingHiddenRows.values.filter {
+            it.filePath !in discoveredPaths &&
+                (!File(it.filePath).exists() || !NoMediaUtils.isPathHiddenByNoMedia(it.filePath))
+        }.map { it.id }
+        if (staleIds.isNotEmpty()) database.mediaDao().deleteByIdsChunked(staleIds)
+        hiddenScanPrefs.edit().putLong("last_hidden_filesystem_scan_ms", System.currentTimeMillis()).apply()
+    }
+
     companion object {
         private const val TAG = "MediaSyncEngine"
         /** Set by the fast first-run import, which skips reading EXIF dates; cleared by the next full sync. */
@@ -104,7 +191,9 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
             override suspend fun changedSince(generation: Long): List<DeltaRow> {
                 val showHidden = settingsRepo.showHiddenAlbumsFlow.first()
                 // Only changed rows come back here, so there are no unchanged dates to reuse.
-                return mediaRepository.getImagesListForSync(null, generation, showHiddenAlbums = showHidden).map {
+                val changed = mediaRepository.getImagesListForSync(null, generation, showHiddenAlbums = showHidden)
+                removeFilesystemDuplicates(changed.map { it.path })
+                return changed.map {
                     DeltaRow(it.id, it.uri.toString(), it.path, it.bucketName, it.dateAdded,
                         it.dateModified, it.size, it.name, it.isVideo, it.durationMs)
                 }
@@ -189,7 +278,9 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         val vaultUris = database.vaultDao().getAllOriginalUris().toHashSet()
         val vaultPaths = database.vaultDao().getAllOriginalPaths().toHashSet()
         val showHiddenAlbums = settingsRepo.showHiddenAlbumsFlow.first()
-        val entities = mediaRepository.getImagesListForSync(readExif = false, showHiddenAlbums = showHiddenAlbums)
+        val mediaRows = mediaRepository.getImagesListForSync(readExif = false, showHiddenAlbums = showHiddenAlbums)
+        removeFilesystemDuplicates(mediaRows.map { it.path })
+        val entities = mediaRows
             .filter { !vaultUris.contains(it.uri.toString()) && !vaultPaths.contains(it.path) }
             .map {
                 CoreMediaEntity(
@@ -240,6 +331,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 val noMediaCache = HashMap<String, Boolean>()
 
                 for (dbItem in dbList) {
+                    if (dbItem.uriString.startsWith("file://") && dbItem.id < 0L) continue
                     if (dbItem.bucketName == "Trash") {
                         // Trash items are reconciled authoritatively via MediaStore trashedMediaIds below
                         // because Android renames trashed files on disk to .trashed-<ts>-<name>.
@@ -308,6 +400,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                     Log.w(TAG, "Detected database drift. Falling back to full MediaStore query.")
                     deltaList = mediaRepository.getImagesListForSync(null, null, knownDate, showHiddenAlbums = showHiddenAlbums)
                 }
+                removeFilesystemDuplicates(deltaList.map { it.path })
 
                 val toInsert = mutableListOf<CoreMediaEntity>()
                 val toDelete = mutableListOf<Long>()
@@ -433,6 +526,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 // Find deletions & restored items: compare DB against MediaStore, disk existence, and .nomedia
                 val restoredByBucket = mutableMapOf<String, MutableList<Long>>()
                 for (dbItem in dbList) {
+                    if (dbItem.uriString.startsWith("file://") && dbItem.id < 0L) continue
                     if (dbItem.bucketName == "Trash") {
                         val trashDirHidden = !showHiddenAlbums && dbItem.filePath.isNotBlank() &&
                             NoMediaUtils.isDirectoryHiddenByNoMedia(File(dbItem.filePath).parentFile, noMediaCache)

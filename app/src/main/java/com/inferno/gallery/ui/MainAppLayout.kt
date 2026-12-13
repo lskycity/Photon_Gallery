@@ -299,6 +299,7 @@ fun MainAppLayout(
     var photosGranted by remember { mutableStateOf(checkPhotosPermission()) }
     var videosGranted by remember { mutableStateOf(checkVideosPermission()) }
     var allFilesGranted by remember { mutableStateOf(checkAllFilesPermission()) }
+    val showHiddenAlbums by settingsViewModel.showHiddenAlbums.collectAsState()
     var hasRequestedMediaOnce by remember { mutableStateOf(false) }
 
     val triggerSync = {
@@ -320,6 +321,11 @@ fun MainAppLayout(
             viewModel.runFastInitialSync()
             triggerSync()
         }
+    }
+
+    LaunchedEffect(allFilesGranted, showHiddenAlbums) {
+        com.inferno.gallery.data.MediaSyncEngine.getInstance(context)
+            .setHiddenMediaEnabled(allFilesGranted && showHiddenAlbums)
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -1532,6 +1538,7 @@ fun MainAppLayout(
                     galleryViewModel = viewModel,
                     onBackClick = { nestedNavController.popBackStackSafely(backStackEntry) },
                     onNavigateToVault = onNavigateToVault,
+                    allFilesGranted = allFilesGranted,
                     activeSection = null,
                     onActiveSectionChange = { nextSection ->
                         if (nextSection != null) {
@@ -1563,6 +1570,7 @@ fun MainAppLayout(
                     galleryViewModel = viewModel,
                     onBackClick = { nestedNavController.popBackStackSafely(backStackEntry) },
                     onNavigateToVault = onNavigateToVault,
+                    allFilesGranted = allFilesGranted,
                     activeSection = decodedSection,
                     onActiveSectionChange = { nextSection ->
                         if (nextSection == null) {

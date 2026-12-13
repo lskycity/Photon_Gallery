@@ -80,6 +80,7 @@ object MediaQueryBuilder {
             }
             bucket == BucketNames.VIDEOS -> {
                 conditions.add("cm.isVideo = 1")
+                conditions.add("cm.uriString NOT LIKE 'file://%'")
                 conditions.add(NOT_HIDDEN)
             }
             bucket?.equals(BucketNames.SCREENSHOTS, ignoreCase = true) == true ||
@@ -157,6 +158,7 @@ object MediaQueryBuilder {
         }
 
         // Always ensure items locked in Private Space (Vault) NEVER appear in any gallery query
+        conditions.add("cm.bucketName NOT LIKE '.hidden:%'")
         conditions.add("cm.uriString NOT IN (SELECT originalUri FROM vault_media)")
         conditions.add("cm.filePath NOT IN (SELECT originalPath FROM vault_media)")
 

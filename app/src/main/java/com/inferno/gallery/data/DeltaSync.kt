@@ -140,7 +140,8 @@ fun goneIds(roomIds: Set<Long>, storeIds: Set<Long>, trashedIds: Set<Long>): Lis
     // An empty MediaStore answer means the query failed (e.g. permission revoked),
     // not that every photo is gone: never empty the index because of it.
     if (storeIds.isEmpty()) return emptyList()
-    return roomIds.filter { !storeIds.contains(it) && !trashedIds.contains(it) }
+    // Negative IDs identify filesystem-discovered hidden files, which MediaStore cannot report.
+    return roomIds.filter { it >= 0L && !storeIds.contains(it) && !trashedIds.contains(it) }
 }
 
 /** Where the last applied generation is kept (SharedPreferences in the app). */

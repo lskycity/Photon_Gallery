@@ -401,6 +401,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     )
 
     fun setShowHiddenAlbums(show: Boolean) {
+        if (show && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+            !android.os.Environment.isExternalStorageManager()) return
         viewModelScope.launch {
             repository.updateShowHiddenAlbums(show)
         }
