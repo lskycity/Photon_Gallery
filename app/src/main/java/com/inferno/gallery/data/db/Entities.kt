@@ -53,6 +53,7 @@ typealias MediaEntity = CoreMediaEntity
 
 data class BucketMetadata(
     val bucketName: String,
+    val bucketPath: String,
     val itemCount: Int,
     val totalSizeBytes: Long,
     val maxDate: Long,

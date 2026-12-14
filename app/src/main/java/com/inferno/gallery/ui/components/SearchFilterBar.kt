@@ -87,6 +87,12 @@ import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.theme.ShapeLarge
 import java.io.File
 
+private fun albumFilterDisplayName(value: String): String {
+    if (!value.startsWith(com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.PREFIX)) return value
+    val path = com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.pathFromKey(value)
+    return com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.displayName(path, path.substringAfterLast('/'))
+}
+
 enum class SearchFilterSheetPage {
     MAIN, ALBUMS, LOCATIONS
 }
@@ -211,9 +217,9 @@ fun ActiveSearchFilterStrip(
             item(key = "active_filter_album") {
                 val sortedNames = filters.albumNames.sorted()
                 val label = if (sortedNames.size == 1) {
-                    sortedNames.first()
+                    albumFilterDisplayName(sortedNames.first())
                 } else {
-                    stringResource(R.string.search_filter_multi_summary, sortedNames.first(), sortedNames.size - 1)
+                    stringResource(R.string.search_filter_multi_summary, albumFilterDisplayName(sortedNames.first()), sortedNames.size - 1)
                 }
                 ActiveFilterPill(
                     label = label,
@@ -701,8 +707,8 @@ fun SearchFiltersSheet(
                                         val sortedAlbums = filters.albumNames.sorted()
                                         val albumSummary = when (sortedAlbums.size) {
                                             0 -> anyLabel
-                                            1 -> sortedAlbums.first()
-                                            else -> stringResource(R.string.search_filter_multi_summary, sortedAlbums.first(), sortedAlbums.size - 1)
+                                            1 -> albumFilterDisplayName(sortedAlbums.first())
+                                            else -> stringResource(R.string.search_filter_multi_summary, albumFilterDisplayName(sortedAlbums.first()), sortedAlbums.size - 1)
                                         }
                                         FilterDrillInRow(
                                             iconRes = R.drawable.ic_ms_photo_album,
@@ -804,16 +810,16 @@ fun SearchFiltersSheet(
                                 .heightIn(max = 340.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            items(availableAlbums, key = { it.bucketName }) { album ->
-                                val isPicked = album.bucketName in filters.albumNames
+                            items(availableAlbums, key = { it.albumKey }) { album ->
+                                val isPicked = album.albumKey in filters.albumNames
                                 Surface(
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onUpdateFilters { state ->
                                             val next = if (isPicked) {
-                                                state.albumNames - album.bucketName
+                                                state.albumNames - album.albumKey
                                             } else {
-                                                state.albumNames + album.bucketName
+                                                state.albumNames + album.albumKey
                                             }
                                             state.copy(albumNames = next)
                                         }
@@ -831,7 +837,7 @@ fun SearchFiltersSheet(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = album.bucketName,
+                                            text = album.displayName,
                                             style = MaterialTheme.typography.bodyLarge.copy(
                                                 fontWeight = if (isPicked) FontWeight.SemiBold else FontWeight.Normal
                                             ),

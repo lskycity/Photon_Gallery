@@ -144,6 +144,10 @@ object MediaQueryBuilder {
                 conditions.add("(cm.name LIKE '%TIMELAPSE%' OR cm.name LIKE '%HYPERLAPSE%' OR cm.name LIKE '%TIME_LAPSE%' OR cm.name LIKE 'TL_%' OR cm.name LIKE '%_TL.mp4' OR cm.filePath LIKE '%/Timelapse/%' OR cm.filePath LIKE '%/Hyperlapse/%') AND cm.isVideo = 1")
                 conditions.add(NOT_HIDDEN)
             }
+            bucket?.startsWith(AlbumPathKey.PREFIX) == true -> {
+                conditions.add("substr(cm.filePath, 1, length(cm.filePath) - length(cm.name) - 1) = ?")
+                args.add(AlbumPathKey.pathFromKey(bucket))
+            }
             bucket != null -> {
                 conditions.add("cm.bucketName = ?")
                 args.add(bucket)
@@ -237,5 +241,19 @@ object MediaQueryBuilder {
             }
         }
         return buildOrderClause(order)
+    }
+
+    /** Encodes a filesystem directory as an album query key without changing its stored bucket name. */
+    object AlbumPathKey {
+        const val PREFIX = "album-path:"
+
+        fun fromPath(path: String): String = PREFIX + path
+
+        fun pathFromKey(key: String): String = key.removePrefix(PREFIX)
+
+        fun displayName(path: String, albumName: String): String {
+            val parentName = path.substringBeforeLast('/', "").substringAfterLast('/')
+            return if (parentName.isBlank()) albumName else "$parentName/$albumName"
+        }
     }
 }

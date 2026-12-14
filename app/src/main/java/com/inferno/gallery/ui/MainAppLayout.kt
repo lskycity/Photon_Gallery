@@ -729,6 +729,10 @@ fun MainAppLayout(
                                     albumNameArg == com.inferno.gallery.data.BucketNames.DOC_RECEIPTS -> stringResource(R.string.doc_receipts)
                                     albumNameArg == com.inferno.gallery.data.BucketNames.DOC_SOCIAL -> stringResource(R.string.doc_social)
                                     albumNameArg?.startsWith("place:") == true -> albumNameArg.removePrefix("place:")
+                                    albumNameArg?.startsWith(com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.PREFIX) == true -> {
+                                        val path = com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.pathFromKey(albumNameArg)
+                                        com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.displayName(path, path.substringAfterLast('/'))
+                                    }
                                     else -> albumNameArg ?: stringResource(R.string.nav_album_fallback)
                                 }
                                 Text(

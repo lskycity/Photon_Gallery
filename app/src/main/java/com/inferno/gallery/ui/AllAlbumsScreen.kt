@@ -206,12 +206,12 @@ fun AllAlbumsScreen(
 
                     items(
                         items = allDisplayAlbums,
-                        key = { "all_folder_${it.bucketName}" }
+                        key = { "all_folder_${it.albumKey}" }
                     ) { bucket ->
                 val isPinned = bucket.bucketName in userPinnedNames
-                val displayBucketName = when (bucket.bucketName) {
+                val displayBucketName = when (bucket.displayName) {
                     "Screenrecordings", "Screenrecords", "ScreenRecord" -> stringResource(R.string.album_screen_recordings)
-                    else -> bucket.bucketName
+                    else -> bucket.displayName
                 }
                 val albumShape = remember(customShapes, bucket.bucketName) {
                     AlbumShapes.getShape(customShapes[bucket.bucketName])
@@ -224,7 +224,7 @@ fun AllAlbumsScreen(
                             showAlbumSize = showAlbumSize,
                             customShape = albumShape,
                             isPinned = isPinned,
-                            onClick = { onAlbumClick(bucket.bucketName) },
+                            onClick = { onAlbumClick(bucket.albumKey) },
                             onLongPress = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 showPinMenu = true
@@ -235,12 +235,12 @@ fun AllAlbumsScreen(
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
                             bucket = bucket.copy(bucketName = displayBucketName),
-                            sharedKey = "album_container_${bucket.bucketName}",
+                            sharedKey = "album_container_${bucket.albumKey}",
                             showAlbumSize = showAlbumSize && albumsGridCellsCount < 4,
                             customShape = albumShape,
                             isCompact = albumsGridCellsCount >= 3,
                             isPinned = isPinned,
-                            onClick = { onAlbumClick(bucket.bucketName) },
+                            onClick = { onAlbumClick(bucket.albumKey) },
                             onLongPress = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 showPinMenu = true

@@ -375,13 +375,13 @@ fun AlbumsScreen(
                 if (albumLayoutMode == AlbumLayoutMode.LIST) {
                     items(
                         items = unpinnedAlbums,
-                        key = { "album_${it.bucketName}" },
+                        key = { "album_${it.albumKey}" },
                         contentType = { "album_list_row" }
                     ) { bucket ->
                         val screenRecName = stringResource(R.string.album_screen_recordings)
-                        val displayBucketName = when (bucket.bucketName) {
+                        val displayBucketName = when (bucket.displayName) {
                             "Screenrecordings", "Screenrecords", "ScreenRecord" -> screenRecName
-                            else -> bucket.bucketName
+                            else -> bucket.displayName
                         }
                         val isPinned = bucket.bucketName in userPinnedNames
                         var showCardMenu by remember { mutableStateOf(false) }
@@ -396,7 +396,7 @@ fun AlbumsScreen(
                                 showAlbumSize = showAlbumSize,
                                 customShape = albumShape,
                                 isPinned = isPinned,
-                                onClick = { onAlbumClick(bucket.bucketName) },
+                                onClick = { onAlbumClick(bucket.albumKey) },
                                 onLongPress = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     showCardMenu = true
@@ -436,13 +436,13 @@ fun AlbumsScreen(
                 } else {
                     items(
                         items = unpinnedAlbums,
-                        key = { "album_${it.bucketName}" },
+                        key = { "album_${it.albumKey}" },
                         contentType = { "album_grid_card" }
                     ) { bucket ->
                         val screenRecName = stringResource(R.string.album_screen_recordings)
-                        val displayBucketName = when (bucket.bucketName) {
+                        val displayBucketName = when (bucket.displayName) {
                             "Screenrecordings", "Screenrecords", "ScreenRecord" -> screenRecName
-                            else -> bucket.bucketName
+                            else -> bucket.displayName
                         }
                         val isPinned = bucket.bucketName in userPinnedNames
                         var showCardMenu by remember { mutableStateOf(false) }
@@ -456,12 +456,12 @@ fun AlbumsScreen(
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
                                 bucket = if (displayBucketName == bucket.bucketName) bucket else bucket.copy(bucketName = displayBucketName),
-                                sharedKey = "album_container_${bucket.bucketName}",
+                                sharedKey = "album_container_${bucket.albumKey}",
                                 showAlbumSize = showAlbumSize && albumsGridCellsCount < 4,
                                 customShape = albumShape,
                                 isCompact = albumsGridCellsCount >= 3,
                                 isPinned = isPinned,
-                                onClick = { onAlbumClick(bucket.bucketName) },
+                                onClick = { onAlbumClick(bucket.albumKey) },
                                 onLongPress = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     showCardMenu = true
@@ -1254,13 +1254,13 @@ fun PinnedAlbumsShelf(
         ) {
             items(
                 items = pinnedAlbums,
-                key = { "shelf_pinned_${it.bucketName}" },
+                key = { "shelf_pinned_${it.albumKey}" },
                 contentType = { "pinned_shelf_card" }
             ) { bucket ->
                 val screenRecName = stringResource(R.string.album_screen_recordings)
-                val displayBucketName = when (bucket.bucketName) {
+                val displayBucketName = when (bucket.displayName) {
                     "Screenrecordings", "Screenrecords", "ScreenRecord" -> screenRecName
-                    else -> bucket.bucketName
+                    else -> bucket.displayName
                 }
                 var showCardMenu by remember { mutableStateOf(false) }
                 val albumShape = remember(customShapes, bucket.bucketName) {
@@ -1274,7 +1274,7 @@ fun PinnedAlbumsShelf(
                         showAlbumSize = showAlbumSize,
                         cardWidth = cardWidth,
                         gridCellsCount = gridCellsCount,
-                        onClick = { onAlbumClick(bucket.bucketName) },
+                        onClick = { onAlbumClick(bucket.albumKey) },
                         onLongPress = { showCardMenu = true }
                     )
 
@@ -1327,9 +1327,9 @@ private fun PinnedAlbumOverlayCard(
     val haptic = LocalHapticFeedback.current
     var showCardMenu by remember { mutableStateOf(false) }
 
-    val displayBucketName = when (bucket.bucketName) {
+    val displayBucketName = when (bucket.displayName) {
         "Screenrecordings", "Screenrecords", "ScreenRecord" -> stringResource(R.string.album_screen_recordings)
-        else -> bucket.bucketName
+        else -> bucket.displayName
     }
 
     val cornerRadius = if (isPortrait) 22.dp else 26.dp
@@ -1351,7 +1351,7 @@ private fun PinnedAlbumOverlayCard(
                 .fillMaxSize()
                 .clip(RoundedCornerShape(cornerRadius))
                 .combinedClickable(
-                    onClick = { onAlbumClick(bucket.bucketName) },
+                    onClick = { onAlbumClick(bucket.albumKey) },
                     onLongClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         showCardMenu = true

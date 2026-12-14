@@ -98,14 +98,17 @@ interface MediaDao {
     suspend fun getMediaByIdsList(ids: List<Long>): List<CoreMediaEntity>
 
     @Query("""
-        SELECT bucketName, COUNT(*) as itemCount, SUM(size) as totalSizeBytes, MAX(dateAdded) as maxDate, MAX(filePath) as sampleFilePath,
-        (SELECT uriString FROM core_media c2 WHERE c2.bucketName = c1.bucketName AND c2.uriString NOT IN (SELECT originalUri FROM vault_media) AND c2.filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString, 
-        (SELECT isVideo FROM core_media c2 WHERE c2.bucketName = c1.bucketName AND c2.uriString NOT IN (SELECT originalUri FROM vault_media) AND c2.filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as isVideo 
+        SELECT
+        bucketName,
+        substr(filePath, 1, length(filePath) - length(name) - 1) as bucketPath,
+        COUNT(*) as itemCount, SUM(size) as totalSizeBytes, MAX(dateAdded) as maxDate, MAX(filePath) as sampleFilePath,
+        (SELECT uriString FROM core_media c2 WHERE c2.bucketName = c1.bucketName AND substr(c2.filePath, 1, length(c2.filePath) - length(c2.name) - 1) = substr(c1.filePath, 1, length(c1.filePath) - length(c1.name) - 1) AND c2.uriString NOT IN (SELECT originalUri FROM vault_media) AND c2.filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString,
+        (SELECT isVideo FROM core_media c2 WHERE c2.bucketName = c1.bucketName AND substr(c2.filePath, 1, length(c2.filePath) - length(c2.name) - 1) = substr(c1.filePath, 1, length(c1.filePath) - length(c1.name) - 1) AND c2.uriString NOT IN (SELECT originalUri FROM vault_media) AND c2.filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as isVideo
         FROM core_media c1 
         WHERE bucketName != 'Trash' AND bucketName IS NOT NULL 
           AND uriString NOT IN (SELECT originalUri FROM vault_media)
           AND filePath NOT IN (SELECT originalPath FROM vault_media)
-        GROUP BY bucketName ORDER BY maxDate DESC
+        GROUP BY bucketName, bucketPath ORDER BY maxDate DESC
     """)
     fun observeBuckets(): Flow<List<BucketMetadata>>
 
@@ -136,6 +139,14 @@ interface MediaDao {
 
     @Query("SELECT * FROM core_media WHERE filePath = :filePath LIMIT 1")
     suspend fun getMediaByPath(filePath: String): CoreMediaEntity?
+
+    @Query("""
+        DELETE FROM core_media
+        WHERE filePath = :gsPath OR SUBSTR(filePath, 1, LENGTH(:gsPath) + 1) = :gsPath || '/'
+           OR filePath = :gsFs0Path OR SUBSTR(filePath, 1, LENGTH(:gsFs0Path) + 1) = :gsFs0Path || '/'
+           OR filePath = :androidTrashPath OR SUBSTR(filePath, 1, LENGTH(:androidTrashPath) + 1) = :androidTrashPath || '/'
+    """)
+    suspend fun deleteMediaUnderIgnoredDirectories(gsPath: String, gsFs0Path: String, androidTrashPath: String): Int
 
     @Query("SELECT filePath FROM core_media WHERE filePath != ''")
     suspend fun getAllMediaPaths(): List<String>

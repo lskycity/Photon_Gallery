@@ -309,13 +309,25 @@ object SearchFilterQueryBuilder {
 
         // 5. Album
         if (filters.albumNames.isNotEmpty()) {
-            appendChunkedStringInCondition(
-                conditions = conditions,
-                args = args,
-                values = filters.albumNames
-            ) { placeholders ->
-                "cm.bucketName IN ($placeholders)"
+            val albumClauses = mutableListOf<String>()
+            val pathKeys = filters.albumNames.filter { it.startsWith(MediaQueryBuilder.AlbumPathKey.PREFIX) }
+            val bucketNames = filters.albumNames.filterNot { it.startsWith(MediaQueryBuilder.AlbumPathKey.PREFIX) }
+            if (bucketNames.isNotEmpty()) {
+                val chunks = bucketNames.distinct().sorted().chunked(SQL_IN_CHUNK_SIZE)
+                albumClauses += chunks.map { chunk ->
+                    args.addAll(chunk)
+                    "cm.bucketName IN (${chunk.joinToString(",") { "?" }})"
+                }
             }
+            if (pathKeys.isNotEmpty()) {
+                val paths = pathKeys.map { MediaQueryBuilder.AlbumPathKey.pathFromKey(it) }.distinct().sorted()
+                val chunks = paths.chunked(SQL_IN_CHUNK_SIZE)
+                albumClauses += chunks.map { chunk ->
+                    args.addAll(chunk)
+                    "substr(cm.filePath, 1, length(cm.filePath) - length(cm.name) - 1) IN (${chunk.joinToString(",") { "?" }})"
+                }
+            }
+            conditions.add("(${albumClauses.joinToString(" OR ")})")
         }
 
         // 6. Location (geocoded placeName)

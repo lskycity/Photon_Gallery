@@ -166,8 +166,15 @@ data class AlbumBucket(
     val totalSizeBytes: Long = 0L,
     val maxDate: Long = 0L,
     val coverUris: List<Uri> = emptyList(),
-    val defaultCoverUri: Uri = coverUri
-)
+    val defaultCoverUri: Uri = coverUri,
+    val bucketPath: String? = null
+) {
+    val albumKey: String
+        get() = bucketPath?.let { com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.fromPath(it) } ?: bucketName
+
+    val displayName: String
+        get() = bucketPath?.let { com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.displayName(it, bucketName) } ?: bucketName
+}
 
 @Immutable
 data class DuplicateGroup(
@@ -2712,7 +2719,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 itemCount = b.itemCount,
                 totalSizeBytes = b.totalSizeBytes,
                 maxDate = b.maxDate,
-                defaultCoverUri = defaultUri
+                defaultCoverUri = defaultUri,
+                bucketPath = b.bucketPath
             )
         }.toMutableList()
 
