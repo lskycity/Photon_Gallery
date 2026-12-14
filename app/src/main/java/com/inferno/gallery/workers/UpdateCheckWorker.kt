@@ -25,14 +25,14 @@ class UpdateCheckWorker(
                 .build()
 
             val workRequest = androidx.work.PeriodicWorkRequestBuilder<UpdateCheckWorker>(
-                24, java.util.concurrent.TimeUnit.HOURS
+                5, java.util.concurrent.TimeUnit.DAYS
             )
                 .setConstraints(constraints)
                 .build()
 
             androidx.work.WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
                 workRequest
             )
         }

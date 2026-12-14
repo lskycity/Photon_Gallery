@@ -86,8 +86,8 @@ class MainActivity : FragmentActivity() {
             val autoCheck = repo.autoCheckUpdatesFlow.first()
             if (autoCheck) {
                 val lastCheck = repo.lastUpdateCheckTimestampFlow.first()
-                val fiveMinutes = 5 * 60 * 1000L
-                if (System.currentTimeMillis() - lastCheck > fiveMinutes) {
+                val fortyEightHours = 48 * 60 * 60 * 1000L
+                if (System.currentTimeMillis() - lastCheck > fortyEightHours) {
                     repo.updateLastUpdateCheckTimestamp(System.currentTimeMillis())
                     UpdateManager.checkForUpdates(lifecycleScope, manual = false, context = applicationContext)
                 }
