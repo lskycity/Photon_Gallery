@@ -167,13 +167,16 @@ data class AlbumBucket(
     val maxDate: Long = 0L,
     val coverUris: List<Uri> = emptyList(),
     val defaultCoverUri: Uri = coverUri,
-    val bucketPath: String? = null
+    val bucketPath: String? = null,
+    val displayNameOverride: String? = null
 ) {
     val albumKey: String
-        get() = bucketPath?.let { com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.fromPath(it) } ?: bucketName
+        get() = bucketPath?.let {
+            com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.fromPath(it, displayName)
+        } ?: bucketName
 
     val displayName: String
-        get() = bucketPath?.let { com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.displayName(it, bucketName) } ?: bucketName
+        get() = displayNameOverride ?: bucketName
 }
 
 @Immutable
@@ -2695,12 +2698,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     ) { buckets, order, (excluded, excludedPaths), showHidden, (showEmpty, customCovers) ->
         val excludedKeywords = setOf(BucketNames.TRASH, BucketNames.ALL, BucketNames.FAVORITES)
 
-        val existingBuckets = buckets.filter { bucket ->
+        val visibleBuckets = buckets.filter { bucket ->
             !excludedKeywords.contains(bucket.bucketName) &&
             !excluded.contains(bucket.bucketName) &&
             !com.inferno.gallery.data.ExcludedFolderMatcher.matchesFilePath(bucket.sampleFilePath, excludedPaths) &&
             (showHidden || !bucket.bucketName.startsWith("."))
-        }.map { b ->
+        }
+        val visibleNameCounts = visibleBuckets.groupingBy { it.bucketName }.eachCount()
+        val existingBuckets = visibleBuckets.map { b ->
             val defaultUri = if (b.coverUriString != null) Uri.parse(b.coverUriString) else Uri.EMPTY
             val customUriString = customCovers[b.bucketName]
             val customUri = if (customUriString != null && isCoverValid(customUriString)) {
@@ -2720,7 +2725,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 totalSizeBytes = b.totalSizeBytes,
                 maxDate = b.maxDate,
                 defaultCoverUri = defaultUri,
-                bucketPath = b.bucketPath
+                bucketPath = b.bucketPath,
+                displayNameOverride = if ((visibleNameCounts[b.bucketName] ?: 0) > 1) {
+                    com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.displayName(b.bucketPath, b.bucketName)
+                } else {
+                    b.bucketName
+                }
             )
         }.toMutableList()
 

@@ -90,7 +90,8 @@ import java.io.File
 private fun albumFilterDisplayName(value: String): String {
     if (!value.startsWith(com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.PREFIX)) return value
     val path = com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.pathFromKey(value)
-    return com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.displayName(path, path.substringAfterLast('/'))
+    return com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.displayNameFromKey(value)
+        ?: path.substringAfterLast('/')
 }
 
 enum class SearchFilterSheetPage {

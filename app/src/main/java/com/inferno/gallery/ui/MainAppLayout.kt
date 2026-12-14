@@ -731,7 +731,8 @@ fun MainAppLayout(
                                     albumNameArg?.startsWith("place:") == true -> albumNameArg.removePrefix("place:")
                                     albumNameArg?.startsWith(com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.PREFIX) == true -> {
                                         val path = com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.pathFromKey(albumNameArg)
-                                        com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.displayName(path, path.substringAfterLast('/'))
+                                        com.inferno.gallery.data.MediaQueryBuilder.AlbumPathKey.displayNameFromKey(albumNameArg)
+                                            ?: path.substringAfterLast('/')
                                     }
                                     else -> albumNameArg ?: stringResource(R.string.nav_album_fallback)
                                 }

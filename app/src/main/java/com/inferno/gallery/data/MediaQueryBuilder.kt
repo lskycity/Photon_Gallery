@@ -247,9 +247,29 @@ object MediaQueryBuilder {
     object AlbumPathKey {
         const val PREFIX = "album-path:"
 
-        fun fromPath(path: String): String = PREFIX + path
+        fun fromPath(path: String, displayName: String? = null): String {
+            if (displayName == null) return PREFIX + path
+            return "$PREFIX${path.length}:$path$displayName"
+        }
 
-        fun pathFromKey(key: String): String = key.removePrefix(PREFIX)
+        fun pathFromKey(key: String): String {
+            val payload = key.removePrefix(PREFIX)
+            val separator = payload.indexOf(':')
+            val pathLength = payload.substring(0, separator.coerceAtLeast(0)).toIntOrNull()
+            return if (separator >= 0 && pathLength != null && pathLength >= 0 && pathLength <= payload.length - separator - 1) {
+                payload.substring(separator + 1, separator + 1 + pathLength)
+            } else {
+                payload
+            }
+        }
+
+        fun displayNameFromKey(key: String): String? {
+            val payload = key.removePrefix(PREFIX)
+            val separator = payload.indexOf(':')
+            val pathLength = payload.substring(0, separator.coerceAtLeast(0)).toIntOrNull()?.takeIf { it >= 0 } ?: return null
+            val displayStart = separator + 1 + pathLength
+            return if (separator >= 0 && displayStart <= payload.length) payload.substring(displayStart) else null
+        }
 
         fun displayName(path: String, albumName: String): String {
             val parentName = path.substringBeforeLast('/', "").substringAfterLast('/')
