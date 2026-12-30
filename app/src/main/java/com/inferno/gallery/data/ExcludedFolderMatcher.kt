@@ -34,6 +34,27 @@ object ExcludedFolderMatcher {
         return if (idx > 0) norm.substring(0, idx) else ""
     }
 
+    /** These app metadata directories are never part of the user's photo library. */
+    fun isAlwaysExcludedFilePath(filePath: String?): Boolean {
+        if (filePath.isNullOrBlank()) return false
+        val segments = normalizePath(filePath).split('/').filter { it.isNotEmpty() }
+        return hasAlwaysExcludedDirectoryPair(segments.dropLast(1))
+    }
+
+    fun isAlwaysExcludedDirectoryPath(directoryPath: String?): Boolean {
+        if (directoryPath.isNullOrBlank()) return false
+        return hasAlwaysExcludedDirectoryPair(normalizePath(directoryPath).split('/').filter { it.isNotEmpty() })
+    }
+
+    private fun hasAlwaysExcludedDirectoryPair(segments: List<String>): Boolean {
+        return segments.indices.any { index ->
+            val parent = segments[index]
+            val child = segments.getOrNull(index + 1)
+            (parent == "Pictures" && (child == ".gs" || child == ".gs_fs0")) ||
+                (parent == "Android" && child == ".Trash")
+        }
+    }
+
     fun displayLabelForPath(rawPath: String): String {
         val norm = normalizePath(rawPath)
         return when {
@@ -44,6 +65,7 @@ object ExcludedFolderMatcher {
     }
 
     fun matchesFilePath(filePath: String?, rules: Collection<ExcludedPathRule>): Boolean {
+        if (isAlwaysExcludedFilePath(filePath)) return true
         if (filePath.isNullOrBlank() || rules.isEmpty()) return false
         val parentDir = parentDirectoryOf(filePath)
         if (parentDir.isEmpty()) return false
@@ -92,6 +114,19 @@ object ExcludedFolderMatcher {
                 args.add("$escapedPrefix/%")
                 args.add("$escapedPrefix/%/%")
             }
+        }
+    }
+
+    fun appendAlwaysExcludedDirectorySql(
+        clauses: MutableList<String>,
+        args: MutableList<Any>,
+        columnName: String
+    ) {
+        for (directoryPath in listOf("/Pictures/.gs", "/Pictures/.gs_fs0", "/Android/.Trash")) {
+            val escapedPath = directoryPath.split('/').filter { it.isNotEmpty() }
+                .joinToString("/") { escapeLike(it) }
+            clauses.add("$columnName NOT LIKE ? ESCAPE '\\'")
+            args.add("%/$escapedPath/%")
         }
     }
 

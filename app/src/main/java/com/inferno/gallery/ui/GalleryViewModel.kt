@@ -170,7 +170,10 @@ data class AlbumBucket(
     val directoryPath: String = "",
     val parentLabel: String? = null,
     val routeKey: String = bucketName
-)
+) {
+    val displayName: String
+        get() = parentLabel?.let { "$it/$bucketName" } ?: bucketName
+}
 
 @Immutable
 data class DuplicateGroup(
@@ -2792,6 +2795,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 val dirPath = com.inferno.gallery.data.ExcludedFolderMatcher.normalizePath(dir.absolutePath)
                 if (!excludedKeywords.contains(dir.name) &&
                     !excluded.contains(dir.name) &&
+                    !com.inferno.gallery.data.ExcludedFolderMatcher.isAlwaysExcludedDirectoryPath(dirPath) &&
                     !com.inferno.gallery.data.ExcludedFolderMatcher.matchesDirectory(dirPath, excludedPaths) &&
                     (showHidden || !dir.name.startsWith("."))
                 ) {
@@ -3444,7 +3448,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         if (trimmed.length < 2) {
             emptyList()
         } else {
-            albums.filter { it.bucketName.contains(trimmed, ignoreCase = true) }
+            albums.filter { it.displayName.contains(trimmed, ignoreCase = true) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

@@ -87,6 +87,19 @@ import com.inferno.gallery.ui.theme.ShapeFull
 import com.inferno.gallery.ui.theme.ShapeLarge
 import java.io.File
 
+private fun albumFilterDisplayName(value: String): String {
+    if (!value.startsWith("dir:")) return value
+    val path = com.inferno.gallery.data.ExcludedFolderMatcher.normalizePath(value.removePrefix("dir:"))
+    val albumName = path.substringAfterLast('/')
+    val parentPath = path.substringBeforeLast('/', "")
+    val parentLabel = when {
+        parentPath == "/storage/emulated/0" || parentPath == "/sdcard" -> "Internal"
+        parentPath.isNotEmpty() -> parentPath.substringAfterLast('/').ifEmpty { null }
+        else -> null
+    }
+    return parentLabel?.let { "$it/$albumName" } ?: albumName
+}
+
 enum class SearchFilterSheetPage {
     MAIN, ALBUMS, LOCATIONS
 }
@@ -211,9 +224,9 @@ fun ActiveSearchFilterStrip(
             item(key = "active_filter_album") {
                 val sortedNames = filters.albumNames.sorted()
                 val label = if (sortedNames.size == 1) {
-                    sortedNames.first()
+                    albumFilterDisplayName(sortedNames.first())
                 } else {
-                    stringResource(R.string.search_filter_multi_summary, sortedNames.first(), sortedNames.size - 1)
+                    stringResource(R.string.search_filter_multi_summary, albumFilterDisplayName(sortedNames.first()), sortedNames.size - 1)
                 }
                 ActiveFilterPill(
                     label = label,
@@ -701,8 +714,8 @@ fun SearchFiltersSheet(
                                         val sortedAlbums = filters.albumNames.sorted()
                                         val albumSummary = when (sortedAlbums.size) {
                                             0 -> anyLabel
-                                            1 -> sortedAlbums.first()
-                                            else -> stringResource(R.string.search_filter_multi_summary, sortedAlbums.first(), sortedAlbums.size - 1)
+                                            1 -> albumFilterDisplayName(sortedAlbums.first())
+                                            else -> stringResource(R.string.search_filter_multi_summary, albumFilterDisplayName(sortedAlbums.first()), sortedAlbums.size - 1)
                                         }
                                         FilterDrillInRow(
                                             iconRes = R.drawable.ic_ms_photo_album,
@@ -804,16 +817,16 @@ fun SearchFiltersSheet(
                                 .heightIn(max = 340.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            items(availableAlbums, key = { it.bucketName }) { album ->
-                                val isPicked = album.bucketName in filters.albumNames
+                            items(availableAlbums, key = { it.routeKey }) { album ->
+                                val isPicked = album.routeKey in filters.albumNames
                                 Surface(
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onUpdateFilters { state ->
                                             val next = if (isPicked) {
-                                                state.albumNames - album.bucketName
+                                                state.albumNames - album.routeKey
                                             } else {
-                                                state.albumNames + album.bucketName
+                                                state.albumNames + album.routeKey
                                             }
                                             state.copy(albumNames = next)
                                         }
@@ -831,7 +844,7 @@ fun SearchFiltersSheet(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = album.bucketName,
+                                            text = album.displayName,
                                             style = MaterialTheme.typography.bodyLarge.copy(
                                                 fontWeight = if (isPicked) FontWeight.SemiBold else FontWeight.Normal
                                             ),

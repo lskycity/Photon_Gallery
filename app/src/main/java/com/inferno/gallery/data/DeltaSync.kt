@@ -89,8 +89,9 @@ object DeltaPlanner {
             val inVault = vaultUris.contains(row.uriString) || vaultPaths.contains(row.path)
             val isTrash = row.bucketName == "Trash"
             val missing = !isTrash && row.path.isNotBlank() && !files.exists(row.path)
-            val hidden = !showHiddenAlbums && row.path.isNotBlank() &&
-                if (isTrash) files.dirHiddenByNoMedia(row.path) else files.hiddenByNoMedia(row.path)
+            val hiddenByNoMedia = !showHiddenAlbums && row.path.isNotBlank() &&
+                (if (isTrash) files.dirHiddenByNoMedia(row.path) else files.hiddenByNoMedia(row.path))
+            val hidden = ExcludedFolderMatcher.isAlwaysExcludedFilePath(row.path) || hiddenByNoMedia
             if (inVault || missing || hidden) {
                 if (inRoom != null) deletes.add(row.id)
                 continue

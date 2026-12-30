@@ -51,6 +51,29 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
     private val deltaMutex = Mutex()
     @Volatile private var lastFullGenBefore = 0L
 
+    private val ignoredMediaDirectories: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val storageRoot = Environment.getExternalStorageDirectory()
+        val pictures = File(storageRoot, "Pictures")
+        listOf(
+            File(pictures, ".gs"),
+            File(pictures, ".gs_fs0"),
+            File(storageRoot, "Android/.Trash")
+        ).map { it.absolutePath }
+    }
+
+    private fun isIgnoredMediaPath(path: String): Boolean {
+        if (path.isBlank()) return false
+        val candidate = File(path).absolutePath
+        return ignoredMediaDirectories.any { directory ->
+            candidate == directory || candidate.startsWith(directory + File.separator)
+        }
+    }
+
+    private suspend fun removeIgnoredDirectoryMediaRows() {
+        val (gsPath, gsFs0Path, androidTrashPath) = ignoredMediaDirectories
+        database.mediaDao().deleteMediaUnderIgnoredDirectories(gsPath, gsFs0Path, androidTrashPath)
+    }
+
     private suspend fun removeFilesystemDuplicates(mediaPaths: Collection<String>) {
         if (mediaPaths.isEmpty()) return
         val paths = mediaPaths.toHashSet()
@@ -62,6 +85,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
 
     /** Scan MediaStore-invisible media in the primary shared-storage volume. */
     suspend fun setHiddenMediaEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        removeIgnoredDirectoryMediaRows()
         if (!enabled) {
             database.mediaDao().hideFilesystemMediaRows()
             return@withContext
@@ -81,7 +105,8 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         val discoveredPaths = HashSet<String>()
         fun visit(dir: File) {
             val parentIsAndroid = dir.parentFile?.name.equals("Android", true)
-            if (!dir.isDirectory || (parentIsAndroid && dir.name.lowercase() in setOf("data", "obb")) ||
+            if (!dir.isDirectory || isIgnoredMediaPath(dir.absolutePath) ||
+                (parentIsAndroid && dir.name.lowercase() in setOf("data", "obb")) ||
                 dir.name.equals(".PhotonPrivateSpace", true) ||
                 dir.name.lowercase() in setOf("cache", "caches", "thumbnails", ".thumbnails")) return
             val children = try { dir.listFiles() } catch (_: SecurityException) { null } ?: return
@@ -192,6 +217,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 val showHidden = settingsRepo.showHiddenAlbumsFlow.first()
                 // Only changed rows come back here, so there are no unchanged dates to reuse.
                 val changed = mediaRepository.getImagesListForSync(null, generation, showHiddenAlbums = showHidden)
+                    .filterNot { isIgnoredMediaPath(it.path) }
                 removeFilesystemDuplicates(changed.map { it.path })
                 return changed.map {
                     DeltaRow(it.id, it.uri.toString(), it.path, it.bucketName, it.dateAdded,
@@ -258,6 +284,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
     suspend fun syncDelta(fallbackToFull: Boolean = true, sinceOverride: Long? = null): SyncResult {
         val plan = deltaMutex.withLock {
             withContext(Dispatchers.IO) {
+                removeIgnoredDirectoryMediaRows()
                 if (sinceOverride == null && needsFirstImport()) firstImport() else deltaSyncer.run(sinceOverride)
             }
         }
@@ -297,9 +324,14 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         val vaultPaths = database.vaultDao().getAllOriginalPaths().toHashSet()
         val showHiddenAlbums = settingsRepo.showHiddenAlbumsFlow.first()
         val mediaRows = mediaRepository.getImagesListForSync(readExif = false, showHiddenAlbums = showHiddenAlbums)
+            .filterNot { isIgnoredMediaPath(it.path) }
         removeFilesystemDuplicates(mediaRows.map { it.path })
         val entities = mediaRows
-            .filter { !vaultUris.contains(it.uri.toString()) && !vaultPaths.contains(it.path) }
+            .filter {
+                !vaultUris.contains(it.uri.toString()) &&
+                    !vaultPaths.contains(it.path) &&
+                    !ExcludedFolderMatcher.isAlwaysExcludedFilePath(it.path)
+            }
             .map {
                 CoreMediaEntity(
                     id = it.id, uriString = it.uri.toString(), filePath = it.path, bucketName = it.bucketName,
@@ -334,6 +366,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 val isDateFallbackMigrated = prefs.getBoolean("date_fallback_migrated_v2", false)
                 val lastGeneration = if (!isDateFallbackMigrated || forceFullSync) 0L else prefs.getLong("last_generation", 0L)
 
+                removeIgnoredDirectoryMediaRows()
                 database.mediaDao().normalizeExternalPrimaryUris()
 
                 val dbList = database.mediaDao().getAllMedia()
@@ -358,7 +391,8 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                     if (dbItem.filePath.isNotBlank()) {
                         val file = File(dbItem.filePath)
                         val fileExists = file.exists()
-                        val isHiddenByNoMedia = !showHiddenAlbums && NoMediaUtils.isPathHiddenByNoMedia(dbItem.filePath, noMediaCache)
+                        val isHiddenByNoMedia = ExcludedFolderMatcher.isAlwaysExcludedFilePath(dbItem.filePath) ||
+                            (!showHiddenAlbums && NoMediaUtils.isPathHiddenByNoMedia(dbItem.filePath, noMediaCache))
                         if (!fileExists || isHiddenByNoMedia) {
                             deadIds.add(dbItem.id)
                             deadPaths.add(dbItem.filePath)
@@ -429,6 +463,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 val vaultPaths = database.vaultDao().getAllOriginalPaths().toSet()
 
                 for (media in deltaList) {
+                    if (isIgnoredMediaPath(media.path)) continue
                     if (vaultUris.contains(media.uri.toString()) || vaultPaths.contains(media.path)) {
                         continue
                     }
@@ -437,6 +472,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                         if (!isTrash && !File(media.path).exists()) {
                             continue
                         }
+                        if (ExcludedFolderMatcher.isAlwaysExcludedFilePath(media.path)) continue
                         if (!showHiddenAlbums) {
                             val hidden = if (isTrash) {
                                 NoMediaUtils.isDirectoryHiddenByNoMedia(File(media.path).parentFile, noMediaCache)
@@ -497,11 +533,13 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 if (trashedMediaIds.isNotEmpty()) {
                     val trashedItems = mediaRepository.getImagesListForSync("Trash", null, showHiddenAlbums = showHiddenAlbums)
                     for (media in trashedItems) {
+                        if (isIgnoredMediaPath(media.path)) continue
                         if (vaultUris.contains(media.uri.toString()) || vaultPaths.contains(media.path)) {
                             continue
                         }
-                        if (!showHiddenAlbums && media.path.isNotBlank() &&
-                            NoMediaUtils.isDirectoryHiddenByNoMedia(File(media.path).parentFile, noMediaCache)
+                        if (ExcludedFolderMatcher.isAlwaysExcludedFilePath(media.path) ||
+                            (!showHiddenAlbums && media.path.isNotBlank() &&
+                                NoMediaUtils.isDirectoryHiddenByNoMedia(File(media.path).parentFile, noMediaCache))
                         ) {
                             continue
                         }
@@ -553,8 +591,9 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                 for (dbItem in dbList) {
                     if (dbItem.uriString.startsWith("file://") && dbItem.id < 0L) continue
                     if (dbItem.bucketName == "Trash") {
-                        val trashDirHidden = !showHiddenAlbums && dbItem.filePath.isNotBlank() &&
-                            NoMediaUtils.isDirectoryHiddenByNoMedia(File(dbItem.filePath).parentFile, noMediaCache)
+                        val trashDirHidden = ExcludedFolderMatcher.isAlwaysExcludedFilePath(dbItem.filePath) ||
+                            (!showHiddenAlbums && dbItem.filePath.isNotBlank() &&
+                                NoMediaUtils.isDirectoryHiddenByNoMedia(File(dbItem.filePath).parentFile, noMediaCache))
                         if (deadIds.contains(dbItem.id) || trashDirHidden) {
                             // File no longer exists on disk or resides in a hidden/.nomedia dir
                             toDelete.add(dbItem.id)
@@ -582,8 +621,9 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
                     val isHiddenVault = vaultUris.contains(dbItem.uriString) || vaultPaths.contains(dbItem.filePath)
                     val file = if (dbItem.filePath.isNotBlank()) File(dbItem.filePath) else null
                     val fileExists = file != null && file.exists()
-                    val isHiddenByNoMedia = !showHiddenAlbums && dbItem.filePath.isNotBlank() &&
-                            NoMediaUtils.isPathHiddenByNoMedia(dbItem.filePath, noMediaCache)
+                    val isHiddenByNoMedia = ExcludedFolderMatcher.isAlwaysExcludedFilePath(dbItem.filePath) ||
+                            (!showHiddenAlbums && dbItem.filePath.isNotBlank() &&
+                                NoMediaUtils.isPathHiddenByNoMedia(dbItem.filePath, noMediaCache))
                     val shouldDelete = isMissingFromMediaStore || !fileExists || isHiddenByNoMedia || isHiddenVault
 
                     if (shouldDelete) {

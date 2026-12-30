@@ -147,6 +147,14 @@ interface MediaDao {
     @Query("SELECT * FROM core_media WHERE filePath = :filePath LIMIT 1")
     suspend fun getMediaByPath(filePath: String): CoreMediaEntity?
 
+    @Query("""
+        DELETE FROM core_media
+        WHERE filePath = :gsPath OR SUBSTR(filePath, 1, LENGTH(:gsPath) + 1) = :gsPath || '/'
+           OR filePath = :gsFs0Path OR SUBSTR(filePath, 1, LENGTH(:gsFs0Path) + 1) = :gsFs0Path || '/'
+           OR filePath = :androidTrashPath OR SUBSTR(filePath, 1, LENGTH(:androidTrashPath) + 1) = :androidTrashPath || '/'
+    """)
+    suspend fun deleteMediaUnderIgnoredDirectories(gsPath: String, gsFs0Path: String, androidTrashPath: String): Int
+
     @Query("SELECT filePath FROM core_media WHERE filePath != ''")
     suspend fun getAllMediaPaths(): List<String>
 
@@ -546,9 +554,9 @@ interface MediaDao {
 
     @Query("""
         SELECT COUNT(*) as itemCount, COALESCE(SUM(size), 0) as totalSizeBytes, COALESCE(MAX(dateAdded), 0) as maxDate,
-        (SELECT uriString FROM core_media WHERE (name LIKE '%SELFIE%' OR name LIKE '%_FRONT%' OR name LIKE 'FRONT_%' OR filePath LIKE '%/Selfie/%' OR filePath LIKE '%/Selfies/%' OR filePath LIKE '%/Front/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
+        (SELECT uriString FROM core_media WHERE (name LIKE '%SELFIE%' OR name LIKE '%_FRONT%' OR name LIKE 'FRONT_%' OR filePath LIKE '%/Selfie/%' OR filePath LIKE '%/Selfies/%' OR filePath LIKE '%/Front/%') AND isVideo = 0 AND bucketName != 'Trash' AND bucketName NOT LIKE '.hidden:%' AND filePath NOT LIKE '%/Pictures/.gs/%' AND filePath NOT LIKE '%/Pictures/.gs_fs0/%' AND filePath NOT LIKE '%/Android/.Trash/%' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media) ORDER BY dateAdded DESC LIMIT 1) as coverUriString
         FROM core_media
-        WHERE (name LIKE '%SELFIE%' OR name LIKE '%_FRONT%' OR name LIKE 'FRONT_%' OR filePath LIKE '%/Selfie/%' OR filePath LIKE '%/Selfies/%' OR filePath LIKE '%/Front/%') AND isVideo = 0 AND bucketName != 'Trash' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
+        WHERE (name LIKE '%SELFIE%' OR name LIKE '%_FRONT%' OR name LIKE 'FRONT_%' OR filePath LIKE '%/Selfie/%' OR filePath LIKE '%/Selfies/%' OR filePath LIKE '%/Front/%') AND isVideo = 0 AND bucketName != 'Trash' AND bucketName NOT LIKE '.hidden:%' AND filePath NOT LIKE '%/Pictures/.gs/%' AND filePath NOT LIKE '%/Pictures/.gs_fs0/%' AND filePath NOT LIKE '%/Android/.Trash/%' AND uriString NOT IN (SELECT originalUri FROM vault_media) AND filePath NOT IN (SELECT originalPath FROM vault_media)
     """)
     fun observeSelfieStats(): Flow<MediaAggregateStats>
 

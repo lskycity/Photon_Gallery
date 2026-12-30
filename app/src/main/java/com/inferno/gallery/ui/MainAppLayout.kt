@@ -734,7 +734,17 @@ fun MainAppLayout(
                                     albumNameArg == com.inferno.gallery.data.BucketNames.DOC_RECEIPTS -> stringResource(R.string.doc_receipts)
                                     albumNameArg == com.inferno.gallery.data.BucketNames.DOC_SOCIAL -> stringResource(R.string.doc_social)
                                     albumNameArg?.startsWith("place:") == true -> albumNameArg.removePrefix("place:")
-                                    albumNameArg?.startsWith("dir:") == true -> albumNameArg.removePrefix("dir:").trimEnd('/').substringAfterLast('/').ifEmpty { albumNameArg.removePrefix("dir:") }
+                                    albumNameArg?.startsWith("dir:") == true -> {
+                                        val path = albumNameArg.removePrefix("dir:").trimEnd('/')
+                                        val albumName = path.substringAfterLast('/').ifEmpty { path }
+                                        val parentPath = path.substringBeforeLast('/', "")
+                                        val parentLabel = when {
+                                            parentPath == "/storage/emulated/0" || parentPath == "/sdcard" -> "Internal"
+                                            parentPath.isNotEmpty() -> parentPath.substringAfterLast('/').ifEmpty { null }
+                                            else -> null
+                                        }
+                                        parentLabel?.let { "$it/$albumName" } ?: albumName
+                                    }
                                     else -> albumNameArg ?: stringResource(R.string.nav_album_fallback)
                                 }
                                 Text(

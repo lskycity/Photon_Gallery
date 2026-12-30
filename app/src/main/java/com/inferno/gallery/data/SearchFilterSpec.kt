@@ -230,6 +230,7 @@ object SearchFilterQueryBuilder {
         conditions.add("cm.bucketName != 'Trash'")
         conditions.add("cm.uriString NOT IN (SELECT originalUri FROM vault_media)")
         conditions.add("cm.filePath NOT IN (SELECT originalPath FROM vault_media)")
+        ExcludedFolderMatcher.appendAlwaysExcludedDirectorySql(conditions, args, "cm.filePath")
 
         // Respect excluded folders unless explicitly selected via Album filter
         val effectiveExcluded = excludedBuckets.filter { it !in filters.albumNames }.distinct()
@@ -309,12 +310,33 @@ object SearchFilterQueryBuilder {
 
         // 5. Album
         if (filters.albumNames.isNotEmpty()) {
-            appendChunkedStringInCondition(
-                conditions = conditions,
-                args = args,
-                values = filters.albumNames
-            ) { placeholders ->
-                "cm.bucketName IN ($placeholders)"
+            val albumClauses = mutableListOf<String>()
+            val directoryPaths = filters.albumNames
+                .filter { it.startsWith("dir:") }
+                .map { ExcludedFolderMatcher.normalizePath(it.removePrefix("dir:")) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .sorted()
+            val bucketNames = filters.albumNames.filterNot { it.startsWith("dir:") }
+
+            if (bucketNames.isNotEmpty()) {
+                val chunks = bucketNames.distinct().sorted().chunked(SQL_IN_CHUNK_SIZE)
+                albumClauses += chunks.map { chunk ->
+                    args.addAll(chunk)
+                    "cm.bucketName IN (${chunk.joinToString(",") { "?" }})"
+                }
+            }
+            if (directoryPaths.isNotEmpty()) {
+                val chunks = directoryPaths.chunked(SQL_IN_CHUNK_SIZE)
+                albumClauses += chunks.map { chunk ->
+                    args.addAll(chunk)
+                    "substr(cm.filePath, 1, length(cm.filePath) - length(cm.name) - 1) IN (${chunk.joinToString(",") { "?" }})"
+                }
+            }
+            if (albumClauses.isEmpty()) {
+                conditions.add("1 = 0")
+            } else {
+                conditions.add("(${albumClauses.joinToString(" OR ")})")
             }
         }
 

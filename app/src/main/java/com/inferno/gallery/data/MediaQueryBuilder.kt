@@ -189,6 +189,7 @@ object MediaQueryBuilder {
         conditions.add("cm.bucketName NOT LIKE '.hidden:%'")
         conditions.add("cm.uriString NOT IN (SELECT originalUri FROM vault_media)")
         conditions.add("cm.filePath NOT IN (SELECT originalPath FROM vault_media)")
+        ExcludedFolderMatcher.appendAlwaysExcludedDirectorySql(conditions, args, "cm.filePath")
 
         // Apply excluded folders filter across all feed, search, favorite, media type, and general views
         val isSpecificAlbum = bucket != null &&

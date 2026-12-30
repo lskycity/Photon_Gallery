@@ -236,9 +236,9 @@ fun PinnedAlbumsScreen(
                     items = userPinnedAlbums,
                     key = { "pinned_${it.routeKey}_${it.directoryPath}" }
                 ) { bucket ->
-                    val displayBucketName = when (bucket.bucketName) {
+                    val displayBucketName = when (bucket.displayName) {
                         "Screenrecordings", "Screenrecords", "ScreenRecord" -> stringResource(R.string.album_screen_recordings)
-                        else -> bucket.bucketName
+                        else -> bucket.displayName
                     }
                     var showCardMenu by remember { mutableStateOf(false) }
 
@@ -249,11 +249,11 @@ fun PinnedAlbumsScreen(
                     Box(modifier = Modifier.fillMaxWidth()) {
                         if (albumLayoutMode == AlbumLayoutMode.LIST) {
                             AlbumListRow(
-                                bucket = bucket.copy(bucketName = displayBucketName),
+                                bucket = bucket.copy(bucketName = displayBucketName, parentLabel = null),
                                 showAlbumSize = showAlbumSize,
                                 customShape = albumShape,
                                 isPinned = true,
-                                onClick = { onAlbumClick(bucket.bucketName) },
+                                onClick = { onAlbumClick(bucket.routeKey) },
                                 onLongPress = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     showCardMenu = true
@@ -263,13 +263,13 @@ fun PinnedAlbumsScreen(
                             AlbumCard(
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
-                                bucket = bucket.copy(bucketName = displayBucketName),
-                                sharedKey = "album_container_${bucket.bucketName}",
+                                bucket = bucket.copy(bucketName = displayBucketName, parentLabel = null),
+                                sharedKey = "album_container_${bucket.routeKey}",
                                 showAlbumSize = showAlbumSize && albumsGridCellsCount < 4,
                                 customShape = albumShape,
                                 isCompact = albumsGridCellsCount >= 3,
                                 isPinned = true,
-                                onClick = { onAlbumClick(bucket.bucketName) },
+                                onClick = { onAlbumClick(bucket.routeKey) },
                                 onLongPress = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     showCardMenu = true

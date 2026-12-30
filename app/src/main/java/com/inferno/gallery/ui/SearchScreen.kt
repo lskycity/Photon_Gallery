@@ -1160,13 +1160,13 @@ private fun SearchResultsList(
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            items(matchingAlbums, key = { it.bucketName }) { album ->
+                            items(matchingAlbums, key = { it.routeKey }) { album ->
                                 AlbumSearchCard(
                                     album = album,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         query.trim().takeIf { it.isNotBlank() }?.let { viewModel.addRecentSearch(it) }
-                                        onAlbumClick(album.bucketName)
+                                        onAlbumClick(album.routeKey)
                                     }
                                 )
                             }
@@ -1383,13 +1383,13 @@ private fun SearchResultsList(
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            items(matchingAlbums, key = { it.bucketName }) { album ->
+                            items(matchingAlbums, key = { it.routeKey }) { album ->
                                 AlbumSearchCard(
                                     album = album,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         query.trim().takeIf { it.isNotBlank() }?.let { viewModel.addRecentSearch(it) }
-                                        onAlbumClick(album.bucketName)
+                                        onAlbumClick(album.routeKey)
                                     }
                                 )
                             }
@@ -1497,7 +1497,7 @@ private fun AlbumSearchCard(
             if (album.coverUri != android.net.Uri.EMPTY) {
                 AsyncImage(
                     model = album.coverUri,
-                    contentDescription = album.bucketName,
+                    contentDescription = album.displayName,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -1533,7 +1533,7 @@ private fun AlbumSearchCard(
             ) {
                 Column {
                     Text(
-                        text = album.bucketName,
+                        text = album.displayName,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                         color = androidx.compose.ui.graphics.Color.White,
                         maxLines = 1,
