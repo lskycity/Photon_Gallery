@@ -4632,63 +4632,72 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 val resolver = getApplication<android.app.Application>().contentResolver
                 var successCount = 0
                 for (uri in uris) {
-                    val uriString = uri.toString()
-                    if (uriString.startsWith("content://")) {
-                        // 1. Get info about original file
-                        var displayName: String? = null
-                        var mimeType: String? = null
+                    val sourceFile = if (uri.scheme == "file") uri.path?.let(::File) else null
+                    if (uri.scheme != "content" && sourceFile == null) continue
+                    if (sourceFile != null && (!sourceFile.exists() || !sourceFile.isFile)) {
+                        android.util.Log.w("GalleryViewModel", "Skipping missing copy source: ${sourceFile.path}")
+                        continue
+                    }
+
+                    val mediaEntity = if (sourceFile != null) database.mediaDao().getMediaByUri(uri.toString()) else null
+                    var displayName: String? = mediaEntity?.name ?: sourceFile?.name
+                    var mimeType: String? = mediaEntity?.mimeType?.takeIf { it.isNotBlank() }
+
+                    if (uri.scheme == "content") {
                         resolver.query(uri, arrayOf(
                             android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
                             android.provider.MediaStore.MediaColumns.MIME_TYPE
                         ), null, null, null)?.use { cursor ->
                             if (cursor.moveToFirst()) {
-                                displayName = cursor.getString(0)
-                                mimeType = cursor.getString(1)
+                                displayName = cursor.getString(0)?.takeIf { it.isNotBlank() } ?: displayName
+                                mimeType = cursor.getString(1)?.takeIf { it.isNotBlank() } ?: mimeType
                             }
                         }
+                    }
 
-                        if (displayName == null) {
-                            displayName = "copied_media_${System.currentTimeMillis()}"
-                        }
-                        if (mimeType == null) {
-                            mimeType = "image/jpeg"
-                        }
+                    val finalDisplayName = displayName?.takeIf { it.isNotBlank() }
+                        ?: "copied_media_${System.currentTimeMillis()}"
+                    val extension = finalDisplayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                    val finalMimeType = mimeType?.takeIf { it.isNotBlank() }
+                        ?: android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                        ?: resolver.getType(uri)
+                        ?: if (mediaEntity?.isVideo == true) "video/mp4" else "image/jpeg"
 
-                        // 2. Insert copy entry in MediaStore
-                        val isVideo = mimeType.startsWith("video/")
-                        val baseUri = if (isVideo) {
-                            android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                        } else {
-                            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                        }
+                    val isVideo = finalMimeType.startsWith("video/") || mediaEntity?.isVideo == true
+                    val baseUri = if (isVideo) {
+                        android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                    } else {
+                        android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    }
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, finalDisplayName)
+                        put(android.provider.MediaStore.MediaColumns.MIME_TYPE, finalMimeType)
+                        put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/" + targetBucket)
+                        put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
 
-                        val values = android.content.ContentValues().apply {
-                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/" + targetBucket)
-                            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
-                        }
-
-                        val newUri = resolver.insert(baseUri, values)
-                        if (newUri != null) {
-                            try {
-                                // 3. Copy bytes
-                                resolver.openInputStream(uri)?.use { input ->
-                                    resolver.openOutputStream(newUri)?.use { output ->
-                                        input.copyTo(output)
-                                    }
-                                }
-
-                                // 4. Release pending status
-                                val updateValues = android.content.ContentValues().apply {
-                                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
-                                }
-                                resolver.update(newUri, updateValues, null, null)
-                                successCount++
-                            } catch (e: Exception) {
-                                android.util.Log.e("GalleryViewModel", "Failed copy stream: ${e.message}")
-                                resolver.delete(newUri, null, null)
+                    val newUri = resolver.insert(baseUri, values)
+                    if (newUri != null) {
+                        try {
+                            val copiedBytes = (sourceFile?.inputStream()
+                                ?: resolver.openInputStream(uri)
+                                ?: throw java.io.IOException("Unable to open source media")).use { source ->
+                                val output = resolver.openOutputStream(newUri, "w")
+                                    ?: throw java.io.IOException("Unable to open destination media")
+                                output.use { destination -> source.copyTo(destination) }
                             }
+                            if (copiedBytes <= 0L) {
+                                throw java.io.IOException("Source media is empty")
+                            }
+
+                            val updateValues = android.content.ContentValues().apply {
+                                put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                            }
+                            resolver.update(newUri, updateValues, null, null)
+                            successCount++
+                        } catch (e: Exception) {
+                            android.util.Log.e("GalleryViewModel", "Failed copy stream from $uri: ${e.message}", e)
+                            resolver.delete(newUri, null, null)
                         }
                     }
                 }
@@ -4704,9 +4713,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 withContext(Dispatchers.Main) {
+                    val app = getApplication<Application>()
                     showToast(
-                        if (successCount == 1) getApplication<Application>().getString(R.string.toast_copied_items_to_album_one, targetBucket)
-                        else getApplication<Application>().getString(R.string.toast_copied_items_to_album_many, successCount, targetBucket)
+                        when (successCount) {
+                            0 -> app.getString(R.string.toast_error_copying_media, app.getString(R.string.err_unknown))
+                            1 -> app.getString(R.string.toast_copied_items_to_album_one, targetBucket)
+                            else -> app.getString(R.string.toast_copied_items_to_album_many, successCount, targetBucket)
+                        }
                     )
                     onComplete?.invoke(successCount > 0)
                 }
@@ -4728,8 +4741,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun copySelectedMedia(targetBucket: String) {
         val selected = _selectedUris.value.toList()
         if (selected.isEmpty()) return
-        copyMedia(selected.map { Uri.parse(it) }, targetBucket) {
-            clearSelection()
+        copyMedia(selected.map { Uri.parse(it) }, targetBucket) { success ->
+            if (success) clearSelection()
         }
     }
 
