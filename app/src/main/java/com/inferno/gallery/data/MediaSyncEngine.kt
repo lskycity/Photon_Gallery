@@ -74,6 +74,14 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         database.mediaDao().deleteMediaUnderIgnoredDirectories(gsPath, gsFs0Path, androidTrashPath)
     }
 
+    suspend fun pruneMissingFilesystemMedia() = withContext(Dispatchers.IO) {
+        removeIgnoredDirectoryMediaRows()
+        val missingIds = database.mediaDao().getFilesystemMediaRows()
+            .filter { it.filePath.isBlank() || !File(it.filePath).exists() }
+            .map { it.id }
+        if (missingIds.isNotEmpty()) database.mediaDao().deleteByIdsChunked(missingIds)
+    }
+
     private suspend fun removeFilesystemDuplicates(mediaPaths: Collection<String>) {
         if (mediaPaths.isEmpty()) return
         val paths = mediaPaths.toHashSet()
@@ -85,7 +93,7 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
 
     /** Scan MediaStore-invisible media in the primary shared-storage volume. */
     suspend fun setHiddenMediaEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
-        removeIgnoredDirectoryMediaRows()
+        pruneMissingFilesystemMedia()
         if (!enabled) {
             database.mediaDao().hideFilesystemMediaRows()
             return@withContext
@@ -101,7 +109,9 @@ class MediaSyncEngine private constructor(private val appContext: Context) {
         val preferred = listOf("DCIM", "Pictures", "Movies", "Download").map { File(root, it) }
         val candidates = ArrayList<File>()
         val existingPaths = database.mediaDao().getAllMediaPaths().toHashSet()
-        val existingHiddenRows = database.mediaDao().getFilesystemMediaRows().associateBy { it.filePath }
+        val existingHiddenRows = database.mediaDao().getFilesystemMediaRows()
+            .filter { File(it.filePath).exists() }
+            .associateBy { it.filePath }
         val discoveredPaths = HashSet<String>()
         fun visit(dir: File) {
             val parentIsAndroid = dir.parentFile?.name.equals("Android", true)

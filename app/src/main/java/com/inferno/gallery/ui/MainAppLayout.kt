@@ -330,8 +330,16 @@ fun MainAppLayout(
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
+            if (event == Lifecycle.Event.ON_START) {
                 updatePermissionStates()
+                coroutineScope.launch(Dispatchers.IO) {
+                    try {
+                        com.inferno.gallery.data.MediaSyncEngine.getInstance(context)
+                            .pruneMissingFilesystemMedia()
+                    } catch (e: Exception) {
+                        android.util.Log.e("MainAppLayout", "Failed to prune missing filesystem media", e)
+                    }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

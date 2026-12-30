@@ -1052,7 +1052,10 @@ fun AlbumListRow(
                     Text(
                         text = metadataLine,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
 
                     if (showAlbumSize && bucket.totalSizeBytes > 0) {
@@ -1064,7 +1067,9 @@ fun AlbumListRow(
                         Text(
                             text = Formatter.formatShortFileSize(context, bucket.totalSizeBytes),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
